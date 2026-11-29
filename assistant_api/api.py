@@ -1,3 +1,7 @@
+import os
+from access_control import load_credentials, authorize
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 """
 Минимальный HTTP API для RAG ассистента (FastAPI).
 
@@ -95,13 +99,15 @@ async def lifespan(app: FastAPI):
     """Однократная инициализация RAG pipeline и логгера при старте."""
     print("🚀 Инициализация HTTP API...")
 
-    if API_AUTH_ENABLED and not API_ACCESS_KEY:
+    credential_path = os.getenv("RAG_CLIENTS_FILE", "")
+    if API_AUTH_ENABLED and not API_ACCESS_KEY and not credential_path:
         raise RuntimeError(
             "RAG_API_ACCESS_KEY must be configured when API authentication is enabled"
         )
 
     app.state.generation_profiles = load_generation_profiles(GENERATION_PROFILES_DIR)
-    if app.state.generation_profiles and not GENERATION_ACCESS_KEY:
+    app.state.credentials = load_credentials(credential_path, rag=True, modes=KNOWLEDGE_BASES, profiles=app.state.generation_profiles)
+    if app.state.generation_profiles and not GENERATION_ACCESS_KEY and not credential_path:
         raise RuntimeError("RAG_GENERATION_ACCESS_KEY must be configured")
 
     # Тяжёлая инициализация ( ChromaDB, кеш, индексация ) — один раз
@@ -143,6 +149,28 @@ app = FastAPI(
 
 install(app, accept_budget=True)
 
+@app.exception_handler(RequestValidationError)
+async def safe_validation(request, exc):
+    errors = []
+    for error in exc.errors():
+        message = "Invalid request"
+        if error.get("msg") == "Value error, Неизвестный режим":
+            message = "Неизвестный режим"
+
+        errors.append({
+            "type": error.get("type", "validation_error"),
+            "loc": [
+                item if isinstance(item, int) else
+                item if item in ("body", "query", "path", "mode", "profile")
+                else "field"
+                for item in error.get("loc", ())
+            ],
+            "msg": message,
+        })
+
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
 @app.get("/health/ready")
 def readiness():
     if getattr(app.state, "pipeline", None) is None:
@@ -158,10 +186,11 @@ def health():
 @app.post("/query", response_model=QueryResponse)
 def query(request: QueryRequest, http_request: Request):
     """Обработка вопроса через существующий RAGPipeline."""
-    if API_AUTH_ENABLED:
+    identity = authorize(http_request, "query", request.mode)
+    if identity is None and API_AUTH_ENABLED:
         provided_key = http_request.headers.get("X-API-Key", "")
 
-        if not secrets.compare_digest(provided_key, API_ACCESS_KEY):
+        if not secrets.compare_digest(provided_key.encode(), API_ACCESS_KEY.encode()):
             raise HTTPException(
                 status_code=401,
                 detail="Неверный или отсутствующий API-ключ",
@@ -175,7 +204,7 @@ def query(request: QueryRequest, http_request: Request):
     limiter = app.state.rate_limiter
 
     if limiter is not None:
-        client_key = (
+        client_key = identity or (
             http_request.client.host
             if http_request.client is not None
             else "unknown"
@@ -241,9 +270,10 @@ def query(request: QueryRequest, http_request: Request):
 
 @app.post("/generate", response_model=GenerationResponse, responses={code: {"description": description} for code, description in [(401,"Invalid API key"),(403,"Generation access denied"),(422,"Invalid input or profile"),(429,"Rate limit"),(502,"Invalid provider response"),(503,"Provider unavailable"),(504,"Provider timeout")]})
 def generate_endpoint(request: GenerationRequest, http_request: Request):
-    if API_AUTH_ENABLED and not secrets.compare_digest(http_request.headers.get("X-API-Key", "").encode(), API_ACCESS_KEY.encode()):
+    identity = authorize(http_request, "generate", request.profile)
+    if identity is None and API_AUTH_ENABLED and not secrets.compare_digest(http_request.headers.get("X-API-Key", "").encode(), API_ACCESS_KEY.encode()):
         raise HTTPException(401, "Invalid API key")
-    if not GENERATION_ACCESS_KEY or not secrets.compare_digest(http_request.headers.get("X-Generation-Key", "").encode(), GENERATION_ACCESS_KEY.encode()):
+    if identity is None and (not GENERATION_ACCESS_KEY or not secrets.compare_digest(http_request.headers.get("X-Generation-Key", "").encode(), GENERATION_ACCESS_KEY.encode())):
         raise HTTPException(403, "Generation access denied")
     entry = app.state.generation_profiles.get(request.profile)
     if entry is None:
@@ -253,7 +283,7 @@ def generate_endpoint(request: GenerationRequest, http_request: Request):
     if len(text) > profile.max_input_length:
         raise HTTPException(422, "Generation input too long")
     limiter = app.state.rate_limiter
-    if limiter is not None and not limiter.check(http_request.client.host if http_request.client else "unknown", "generate:" + profile.profile, profile.rate_limit_per_minute):
+    if limiter is not None and not limiter.check(identity or (http_request.client.host if http_request.client else "unknown"), "generate:" + profile.profile, profile.rate_limit_per_minute):
         raise HTTPException(429, "Generation rate limit exceeded")
     with stage("generate"):
         result = generate(entry, text)
@@ -292,22 +322,23 @@ class RetrieveResponse(BaseModel):
 
 @app.post('/retrieve', response_model=RetrieveResponse)
 def retrieve_endpoint(request: RetrieveRequest, http_request: Request):
-    if API_AUTH_ENABLED and not secrets.compare_digest(
+    identity = authorize(http_request, "retrieve", request.mode)
+    if identity is None and API_AUTH_ENABLED and not secrets.compare_digest(
         http_request.headers.get('X-API-Key', '').encode(), API_ACCESS_KEY.encode()
     ):
         raise HTTPException(401, 'Invalid API key')
     # Raw KB text is more sensitive than generated answers. Require an
     # explicitly configured API key even when legacy /query auth is disabled.
-    if not API_ACCESS_KEY or not secrets.compare_digest(
+    if identity is None and (not API_ACCESS_KEY or not secrets.compare_digest(
         http_request.headers.get('X-API-Key', '').encode(), API_ACCESS_KEY.encode()
-    ):
+    )):
         raise HTTPException(403, 'Retrieval access denied')
     pipeline = app.state.pipeline
     if pipeline is None:
         raise HTTPException(503, 'Knowledge base not ready')
     limiter = app.state.rate_limiter
     if limiter is not None and not limiter.check(
-        http_request.client.host if http_request.client else 'unknown',
+        identity or (http_request.client.host if http_request.client else 'unknown'),
         request.mode, KNOWLEDGE_BASES[request.mode]['rate_limit_per_minute']
     ):
         raise HTTPException(429, 'Rate limit exceeded')
