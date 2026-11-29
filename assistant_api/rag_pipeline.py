@@ -169,6 +169,7 @@ class RAGPipeline:
         use_cache: bool = True,
         mode: str | None = None,
         sources: list[str] | None = None,
+        exact_sources: bool = False,
     ) -> Dict[str, Any]:
         """
         Основной метод для обработки запроса пользователя через API.
@@ -197,6 +198,8 @@ class RAGPipeline:
         if mode not in self.knowledge_bases:
             raise ValueError(f"Неизвестный режим работы: {mode}")
 
+        if exact_sources and not sources:
+            raise ValueError("Exact sources required")
         vector_store = self.vector_stores[mode]
 
         settings = self.knowledge_bases[mode]
@@ -239,14 +242,21 @@ class RAGPipeline:
         # Шаг 2: Поиск релевантных документов
         print("[*] Поиск релевантных документов через API...")
         with stage("retrieval"):
-            context_docs = vector_store.search(user_query, top_k=settings.get("top_k", config.TOP_K), **({"sources": sources} if sources is not None else {}))
+            if exact_sources:
+                context_docs = vector_store.exact_sources(sources)
+                embedding_tokens.set(0)
+            else:
+                context_docs = vector_store.search(user_query, top_k=settings.get("top_k", config.TOP_K), **({"sources": sources} if sources is not None else {}))
         if sources is not None and not context_docs:
-            return {"query": user_query, "answer": "В указанных источниках информация не найдена.", "from_cache": False, "model": "local-no-context", "retrieved_sources": [], "strategy": "targeted", "usage": {"input_tokens": 0, "output_tokens": 0, "embedding_tokens": embedding_tokens.get() or 0}}
+            return {"query": user_query, "answer": "В указанных источниках информация не найдена.", "from_cache": False, "model": "local-no-context", "retrieved_sources": [], "strategy": "exact" if exact_sources else "targeted", "usage": {"input_tokens": 0, "output_tokens": 0, "embedding_tokens": embedding_tokens.get() or 0}}
         print(f"[+] Найдено {len(context_docs)} релевантных документов")
         
         # Шаг 3: Формирование промпта
         print("[*] Формирование промпта...")
-        prompt = self._create_prompt(user_query, context_docs)
+        prompt_docs = compact_exact_context(context_docs) if exact_sources else context_docs
+        prompt = self._create_prompt(user_query, prompt_docs)
+        with stage("prompt_prepared"):
+            pass
         
         # Шаг 4: Генерация ответа через API
         print(f"[*] Генерация ответа через OpenAI API ({model})...")
@@ -274,7 +284,7 @@ class RAGPipeline:
             "context_docs": context_docs,
             "model": model,
             "mode": "API",
-            "strategy": "targeted" if sources is not None else "semantic",
+            "strategy": "exact" if exact_sources else "targeted" if sources is not None else "semantic",
             "retrieved_sources": self._sources(context_docs),
             "usage": {**(_generation_usage.get() or {}), "embedding_tokens": embedding_tokens.get()},
             "elapsed_ms": (time.perf_counter() - started) * 1000,
@@ -337,3 +347,22 @@ if __name__ == "__main__":
         print(f"Ошибка: {e}")
         sys.exit(1)
 
+
+
+def compact_exact_context(docs):
+    """Remove only exact repeated boundary text; retain source metadata."""
+    result = []
+    previous = None
+    for doc in docs:
+        text = doc['text']
+        if previous and previous.get('source') == doc.get('source'):
+            left = previous['text'].rstrip()
+            right = text.lstrip()
+            for size in range(min(len(left), len(right), 500), 39, -1):
+                if left[-size:] == right[:size] and (size == len(right) or right[size].isspace()):
+                    text = right[size:].lstrip()
+                    break
+        if text:
+            result.append(dict(doc, text=text))
+        previous = doc
+    return result

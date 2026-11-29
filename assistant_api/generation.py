@@ -1,7 +1,7 @@
 """Structured generation without retrieval, embeddings or caching."""
 import json
 import time
-from observability import remaining
+from observability import remaining, stage
 
 from jsonschema import Draft202012Validator
 from openai import OpenAI, APITimeoutError, APIConnectionError, APIStatusError
@@ -23,7 +23,8 @@ def generate(entry, text, client=None):
             client = OpenAI(max_retries=0, timeout=profile.timeout_seconds)
             with client:
                 return generate(entry, text, client)
-        response = client.chat.completions.create(
+        with stage("provider_generation"):
+            response = client.chat.completions.create(
             model=profile.model,
             messages=[{'role': 'system', 'content': prompt}, {'role': 'user', 'content': text}],
             response_format={'type': 'json_schema', 'json_schema': {'name': profile.profile, 'strict': True, 'schema': schema}},

@@ -1,4 +1,4 @@
-from observability import remaining
+from observability import remaining, stage
 """
 Модуль работы с векторным хранилищем ChromaDB.
 Обрабатывает загрузку документов, chunking и поиск по векторам.
@@ -452,14 +452,29 @@ class VectorStore:
         Returns:
             вектор embeddings
         """
-        response = self.openai_client.embeddings.create(
-            input=text,
-            model=config.EMBEDDING_MODEL,
-            timeout=remaining(10.0, reserve=0.25)
-        )
+        with stage("provider_embedding"):
+            response = self.openai_client.embeddings.create(
+                input=text,
+                model=config.EMBEDDING_MODEL,
+                timeout=remaining(10.0, reserve=0.25)
+            )
         embedding_tokens.set(getattr(getattr(response, "usage", None), "total_tokens", None))
         return response.data[0].embedding
     
+    def exact_sources(self, sources):
+        # Read only indexed chunks from the authorized collection, never filesystem paths.
+        result = self.collection.get(where={"source": {"$in": sources}}, include=["documents", "metadatas"], limit=201)
+        rows = []
+        if len(result['ids']) > 200:
+            raise ValueError('Exact context exceeds chunk limit')
+        for cid, text, meta in zip(result['ids'], result['documents'], result['metadatas'], strict=True):
+            if not meta or meta.get('source') not in sources or not isinstance(text, str):
+                raise RuntimeError('Invalid indexed source')
+            rows.append({'id': cid, 'text': text, 'source': meta['source'], 'distance': None})
+        if sum(len(row['text']) for row in rows) > 24000:
+            raise ValueError('Exact context exceeds character limit')
+        return sorted(rows, key=lambda row: (sources.index(row['source']), row['id'].rsplit('_', 1)[0], int(row['id'].rsplit('_', 1)[1])))
+
     def search(self, query: str, top_k: int = config.TOP_K, *, sources: list[str] | None = None) -> List[Dict[str, Any]]:
         """
         Поиск релевантных документов по запросу.

@@ -1,0 +1,3 @@
+# F5C.2-R2
+
+Single-process SQLite write serialization (Service Desk), traced generic error responses, opt-in exact indexed source context (`exact_sources: true` on /query, requires sources). Existing semantic/targeted strategies unchanged. Enable SD with SERVICE_DESK_EXACT_CONSULTATION=true alongside targeted consultation. Exact context is limited to 200 chunks and 24000 characters; no embeddings, no silent truncation. Provider generation remains necessary. SD reserves another 750 ms for transport. No guarantee of client-side 30 seconds or provider availability. Repeat all benchmarks; compare exact and semantic separately. SQLite lock is process-local, not a multi-worker solution. D39–47 remain pending runtime acceptance.

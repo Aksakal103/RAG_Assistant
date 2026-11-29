@@ -43,6 +43,7 @@ class QueryRequest(BaseModel):
     mode: str = Field(default=DEFAULT_MODE)
 
     sources: list[str] | None = Field(default=None, min_length=1, max_length=20)
+    exact_sources: bool = False
 
     @field_validator("sources")
     @classmethod
@@ -218,11 +219,14 @@ def query(request: QueryRequest, http_request: Request):
                 detail="Превышен лимит запросов. Повторите попытку позже.",
             )
 
+    if request.exact_sources and not request.sources:
+        raise HTTPException(422, "Exact sources required")
+
     # Замер только выполнения pipeline.query()
     started_at = time.perf_counter()
     try:
         with stage("query"):
-            result = pipeline.query(request.query, mode=request.mode, **({"sources": request.sources} if request.sources is not None else {}))
+            result = pipeline.query(request.query, mode=request.mode, **({"sources": request.sources} if request.sources is not None else {}), **({"exact_sources": True} if request.exact_sources else {}))
     except (APITimeoutError, TimeoutError):
         raise HTTPException(status_code=504, detail="Превышено время ожидания LLM") from None
     except APIConnectionError:
