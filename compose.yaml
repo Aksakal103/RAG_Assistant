@@ -2,23 +2,19 @@ name: rag-assistant
 services:
   rag-assistant:
     build: .
-    image: rag-assistant:f6a-p1
+    image: rag-assistant:f6a-p21
     restart: unless-stopped
     env_file: .env.docker
     environment:
       RAG_DB_DIR: /data/db
       RAG_CLIENTS_FILE: /run/config/clients.json
-      RAG_PROFILES_DIR: /external/profiles
-      RAG_GENERATION_PROFILES_DIR: /external/generation/profiles
+      RAG_PACKAGES_DIR: /packages
     ports:
       - "127.0.0.1:9991:9991"
     volumes:
       - app-data:/data
+      - ${RAG_PACKAGES_HOST_DIR:-./packages}:/packages:ro
       - ${RAG_CLIENTS_HOST_FILE:?Set RAG_CLIENTS_HOST_FILE}:/run/config/clients.json:ro
-      - ${SERVICE_DESK_SOURCE_DIR:?Set SERVICE_DESK_SOURCE_DIR}/profiles:/external/profiles:ro
-      - ${SERVICE_DESK_SOURCE_DIR}/knowledge-base:/external/knowledge-base:ro
-      - ${SERVICE_DESK_SOURCE_DIR}/prompts:/external/prompts:ro
-      - ${SERVICE_DESK_SOURCE_DIR}/generation:/external/generation:ro
     networks:
       - shared
     healthcheck:

@@ -17,3 +17,7 @@ Windows: scripts require a Linux shell with Docker access (e.g. WSL with Docker 
 ## Acceptance (2026-12-02)
 
 Cold backup, independent SHA256 verification, isolated restore, overwrite rejection (exit 1), SQLite integrity and application-level recovery passed on Docker Desktop. Service Desk WAL integrity was checked with the isolated volume writable; read-only mount failed. Keep matching configuration, credentials and source materials separately. Do not run restore concurrently against the same target name.
+
+## F6A-P2.1 — integration configuration
+
+In addition to /data, preserve installed package directories, original package archives, client/user credential files, .env.docker and matching image/commit identifiers in restricted encrypted off-host storage. The Windows test archived packages and clients.json, restored 27 files with matching SHA256, verified both manifests and launched RAG with restored mounts and existing test volume. Portfolio, retrieve and generate returned HTTP200. Full clean Linux recovery remains F6C. Do not treat hashes as authentication or store credentials in Git. Restore secrets separately; verify permissions for UID 10001. See MIGRATION.md.

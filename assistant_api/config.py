@@ -107,3 +107,8 @@ KNOWLEDGE_BASES["portfolio"]["catalog"]["query_aliases"] = {
 # Independent structured generation (opt-in).
 GENERATION_PROFILES_DIR = os.getenv("RAG_GENERATION_PROFILES_DIR", "")
 GENERATION_ACCESS_KEY = os.getenv("RAG_GENERATION_ACCESS_KEY", "")
+
+# Installed integration packages (optional).
+from integration_packages import retrieval
+RAG_PACKAGES_DIR = os.getenv("RAG_PACKAGES_DIR", "")
+KNOWLEDGE_BASES = retrieval(RAG_PACKAGES_DIR, KNOWLEDGE_BASES)

@@ -14,7 +14,8 @@ import json
 from generation import generate, serialize_input
 from generation_models import GenerationRequest, GenerationResponse
 from generation_profiles import load_generation_profiles
-from config import GENERATION_PROFILES_DIR, GENERATION_ACCESS_KEY
+from config import GENERATION_PROFILES_DIR, GENERATION_ACCESS_KEY, RAG_PACKAGES_DIR
+from integration_packages import generation
 from openai import APITimeoutError, APIConnectionError, APIStatusError
 import asyncio
 from observability import install, stage
@@ -106,7 +107,7 @@ async def lifespan(app: FastAPI):
             "RAG_API_ACCESS_KEY must be configured when API authentication is enabled"
         )
 
-    app.state.generation_profiles = load_generation_profiles(GENERATION_PROFILES_DIR)
+    app.state.generation_profiles = generation(RAG_PACKAGES_DIR, load_generation_profiles(GENERATION_PROFILES_DIR))
     app.state.credentials = load_credentials(credential_path, rag=True, modes=KNOWLEDGE_BASES, profiles=app.state.generation_profiles)
     if app.state.generation_profiles and not GENERATION_ACCESS_KEY and not credential_path:
         raise RuntimeError("RAG_GENERATION_ACCESS_KEY must be configured")

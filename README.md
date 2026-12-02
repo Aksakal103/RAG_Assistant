@@ -483,3 +483,9 @@ RAG_Assistant/
 **RAG Assistant** — самостоятельный RAG backend с документно-ориентированной базой знаний, контролем жизненного цикла индекса, кешированием, HTTP API и подтверждённым сценарием постоянного хранения на Railway.
 
 [GitHub](https://github.com/Glazounov-AI/RAG_Assistant) · [Glazounov AI Lab](https://glazounov-ai.ru/)
+
+## F6A-P2.1 — независимое развёртывание / independent deployment
+
+RAG Assistant загружает необязательные версионные интеграционные пакеты; исходный репозиторий Service Desk не требуется при запуске RAG. Локальная приёмка: 352 регрессионных теста двух проектов, 17 проверок загрузчика, 14 интеграционных проверок. Linux VPS migration and full operational acceptance remain pending.
+
+[Deployment](docs/DEPLOYMENT.md) · [Migration](docs/MIGRATION.md) · [Backup and restore](docs/BACKUP_RESTORE.md) · [Acceptance report](docs/F6A-P2.1_FINAL_REPORT.md)
