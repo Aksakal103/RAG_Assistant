@@ -12,12 +12,15 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Build runtime image
-        run: docker build -t project-ci:runtime .
+        run: docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t project-ci:runtime .
       - name: Build test image
         run: docker build -f scripts/ci/Dockerfile.test -t project-ci:test .
       - name: Regression (offline)
@@ -32,3 +35,16 @@ jobs:
           path: ci-results/junit.xml
           if-no-files-found: error
           retention-days: 14
+      - name: Publish verified image
+        if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/feature/vps-deployment' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/publish.sh
+      - name: Upload delivery metadata
+        if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/feature/vps-deployment' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v6
+        with:
+          name: delivery-${{ github.sha }}
+          path: ci-results/delivery/
+          if-no-files-found: error
+          retention-days: 90
