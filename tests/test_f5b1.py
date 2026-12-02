@@ -54,13 +54,13 @@ def test_success(client):
 
 
 def test_not_ready(client, monkeypatch):
-    monkeypatch.setattr(app.state, 'pipeline', None)
+    app.state.pipeline = None
     assert client.post('/retrieve', json={'query':'test'}, headers={'X-API-Key':'test-key'}).status_code == 503
 
 
 def test_shared_rate_limit(client, monkeypatch):
     limiter = Mock()
     limiter.check.return_value = False
-    monkeypatch.setattr(app.state, 'rate_limiter', limiter)
+    app.state.rate_limiter = limiter
     assert client.post('/retrieve', json={'query':'test'}, headers={'X-API-Key':'test-key'}).status_code == 429
     assert limiter.check.call_args.args[1] == 'support'

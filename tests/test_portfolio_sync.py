@@ -402,6 +402,7 @@ def test_portfolio_invalid_chunk_ids_recovery(tmp_path):
 
 
 def test_support_sync_and_document_deletion(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'ci-test-key')
     from vector_store import VectorStore
 
     data_dir = tmp_path / "support"
