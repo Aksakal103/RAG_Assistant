@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build runtime image
+        run: docker build -t project-ci:runtime .
+      - name: Build test image
+        run: docker build -f scripts/ci/Dockerfile.test -t project-ci:test .
+      - name: Regression (offline)
+        run: bash scripts/ci/regression.sh
+      - name: Runtime smoke (offline)
+        run: docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$PWD/scripts/ci/smoke.py,target=/tmp/smoke.py,readonly" project-ci:runtime python /tmp/smoke.py
+      - name: Upload regression report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-junit
+          path: ci-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
