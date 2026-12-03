@@ -489,3 +489,6 @@ RAG_Assistant/
 RAG Assistant загружает необязательные версионные интеграционные пакеты; исходный репозиторий Service Desk не требуется при запуске RAG. Локальная приёмка: 352 регрессионных теста двух проектов, 17 проверок загрузчика, 14 интеграционных проверок. Linux VPS migration and full operational acceptance remain pending.
 
 [Deployment](docs/DEPLOYMENT.md) · [Migration](docs/MIGRATION.md) · [Backup and restore](docs/BACKUP_RESTORE.md) · [Acceptance report](docs/F6A-P2.1_FINAL_REPORT.md)
+
+## F6A — доставка и эксплуатация
+[Итоговый отчёт](docs/F6A_FINAL_REPORT.md) · [Обновление и откат](docs/IMAGE_UPDATE_ROLLBACK.md) · [Ресурсный паспорт](docs/RESOURCE_PASSPORT.md). Локальная техническая приёмка пройдена; Linux нагрузка и production acceptance впереди.

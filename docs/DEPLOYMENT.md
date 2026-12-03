@@ -18,3 +18,6 @@ docker compose --env-file .env.docker ps
 Start RAG first and wait for readiness. Stop independently with `docker compose --env-file .env.docker stop`. Do not use `down -v`. Health check: `http://127.0.0.1:9991/health/ready`. Service Desk health is liveness only.
 
 Local persistence, backup/restore and package integration passed. Linux migration, registry publishing, HTTPS and full operational acceptance remain pending. No secrets in Git or images. Docker env values are visible to Docker administrators.
+
+## F6A CLOSE
+Registry publishing и локальная проверка обновления/отката завершены. Для поставки по digest см. [IMAGE_UPDATE_ROLLBACK.md](IMAGE_UPDATE_ROLLBACK.md), [F6A_FINAL_REPORT.md](F6A_FINAL_REPORT.md). Linux migration и HTTPS остаются pending.

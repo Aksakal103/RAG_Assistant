@@ -15,3 +15,6 @@ Measured 2026-12-01–02, Windows Docker Desktop, Linux containers, Docker Engin
 | Peak RAM / CPU | Pending F6B |
 
 Backup duration includes script overhead and restart, not measured downtime. Host CPU/RAM and exact image ID not recorded in this run. Linux VPS measurements pending F6B.
+
+## P3.3 — опубликованные образы
+RAG inspect .Size 179902916 bytes (171.57 MiB). Это отдельное измерение, не размер docker image ls. Пиковые ресурсы, полный cold start, Linux latency и restore duration остаются неизмеренными. Не переносить idle-метрики старых образов на новые без измерений.
